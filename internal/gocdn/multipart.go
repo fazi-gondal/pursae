@@ -111,7 +111,12 @@ func (c *Client) Upload(ctx context.Context, key string, r io.ReaderAt, size int
 		}
 		parts = append(parts, Part{Number: n, ETag: etag})
 	}
-	if err := c.CompleteMultipartUpload(ctx, key, id, parts); err != nil {
+	if c.isBlob() {
+		err = c.blobMPUComplete(ctx, key, id, parts, o.PutOptions)
+	} else {
+		err = c.CompleteMultipartUpload(ctx, key, id, parts)
+	}
+	if err != nil {
 		_ = c.AbortMultipartUpload(context.WithoutCancel(ctx), key, id)
 		return true, err
 	}
@@ -120,6 +125,9 @@ func (c *Client) Upload(ctx context.Context, key string, r io.ReaderAt, size int
 
 // CreateMultipartUpload starts a multipart upload; the options apply to the final object.
 func (c *Client) CreateMultipartUpload(ctx context.Context, key string, o PutOptions) (string, error) {
+	if c.isBlob() {
+		return c.blobMPUCreate(ctx, key, o)
+	}
 	resp, err := c.do(ctx, http.MethodPost, key, url.Values{"uploads": {""}}, []byte{}, c.withSSEC(o.headers()))
 	if err != nil {
 		return "", err
@@ -146,6 +154,9 @@ func (c *Client) UploadPart(ctx context.Context, key, uploadID string, n int, da
 	if n < 1 || n > maxParts {
 		return "", fmt.Errorf("UploadPart: part number must be from 1 through %d", maxParts)
 	}
+	if c.isBlob() {
+		return c.blobMPUPart(ctx, key, uploadID, n, data)
+	}
 	q := url.Values{"partNumber": {strconv.Itoa(n)}, "uploadId": {uploadID}}
 	resp, err := c.do(ctx, http.MethodPut, key, q, data, c.withSSEC(nil))
 	if err != nil {
@@ -162,6 +173,9 @@ func (c *Client) UploadPart(ctx context.Context, key, uploadID string, n int, da
 
 // CompleteMultipartUpload assembles the parts. S3 may answer 200 with an error in the body.
 func (c *Client) CompleteMultipartUpload(ctx context.Context, key, uploadID string, parts []Part) error {
+	if c.isBlob() {
+		return c.blobMPUComplete(ctx, key, uploadID, parts, PutOptions{})
+	}
 	var b bytes.Buffer
 	b.WriteString(`<CompleteMultipartUpload xmlns="http://s3.amazonaws.com/doc/2006-03-01/">`)
 	for _, p := range parts {
@@ -181,7 +195,11 @@ func (c *Client) CompleteMultipartUpload(ctx context.Context, key, uploadID stri
 }
 
 // AbortMultipartUpload discards an unfinished upload and its parts.
+// Vercel Blob has no abort call: its unfinished uploads expire on their own.
 func (c *Client) AbortMultipartUpload(ctx context.Context, key, uploadID string) error {
+	if c.isBlob() {
+		return nil
+	}
 	resp, err := c.do(ctx, http.MethodDelete, key, url.Values{"uploadId": {uploadID}}, nil, nil)
 	if err != nil {
 		if IsNotFound(err) {
@@ -196,6 +214,9 @@ func (c *Client) AbortMultipartUpload(ctx context.Context, key, uploadID string)
 // Copy is CopyObject: srcBucket/srcKey (same endpoint and credentials) to key in this client's
 // bucket, with the options' headers (metadata directive REPLACE). Objects up to 5 GB.
 func (c *Client) Copy(ctx context.Context, srcBucket, srcKey, key string, o PutOptions) error {
+	if c.isBlob() {
+		return c.blobCopy(ctx, srcBucket, srcKey, key, o)
+	}
 	h := c.withSSEC(o.headers())
 	if len(o.CopySourceSSECKey) != 0 {
 		sseCHeaders(h, sseCCopyPrefix, o.CopySourceSSECKey)

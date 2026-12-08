@@ -172,11 +172,15 @@ it.
 Vercel runs containers without a disk, starts several when traffic grows and stops them when idle. That
 works for a content site, with these limits:
 
-- **Media need object storage.** Only `/tmp` is writable, and it is gone when an instance stops. Switch
-  on Plugins › Pursae CDN, connect an S3-compatible bucket (Cloudflare R2, AWS S3, Backblaze B2 …; Vercel
-  Blob is not S3-compatible) and turn on removing the local copy, so every upload goes to the bucket. The
-  settings live in the database, so every instance has them; `PURSAE_CDN_SETTINGS` keeps the keys out of
-  the database.
+- **Media need object storage.** Only `/tmp` is writable, and it is gone when an instance stops. The
+  simplest is **Vercel Blob (Beta)**: create a Blob store under the project's Storage tab and connect it
+  (Vercel then sets `BLOB_READ_WRITE_TOKEN`), and set
+  `PURSAE_CDN_SETTINGS={"active":true,"provider":"vercel-blob","public-read":true,"remove-local-file":true}`.
+  Pursae CDN is then on from the first upload, takes the token from the environment and sends every upload
+  to the store. `public-read` must match the store's access: a public store serves media from
+  `https://<store>.public.blob.vercel-storage.com`; with a private store (`"public-read":false`) every file
+  is proxied through the site. An S3-compatible bucket (Cloudflare R2, AWS S3, Backblaze B2 …) works the
+  same way, connected on Plugins › Pursae CDN or in `PURSAE_CDN_SETTINGS`.
 - **Plugins and themes from the marketplace do not persist**: an instance that starts later does not have
   them. Built-in plugins (Commerce, SEO, Forum, Web Builder …) and bundled themes are in the binary and
   work.

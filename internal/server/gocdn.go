@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -192,6 +193,41 @@ var gocdnProviders = []gocdnProvider{
 		Help: "Create an application key for the bucket; the region is the part of the bucket's S3 endpoint after \"s3.\"."},
 	{Key: "minio", Name: "MinIO / other S3-compatible", Region: "us-east-1", PathStyle: true,
 		Help: "Any S3 API: MinIO, Wasabi, Scaleway, Linode, Ceph RGW, Garage… Enter the endpoint URL."},
+	{Key: gocdnBlobProvider, Name: "Vercel Blob (Beta)", Endpoint: gocdn.BlobAPIBase,
+		Help: "Not S3: Pursae talks to the Vercel Blob API with the store's read-write token (BLOB_READ_WRITE_TOKEN). Connect a Blob store to the Vercel project and the variable is set for you."},
+}
+
+// gocdnBlobProvider is the provider key of Vercel Blob (gocdn.KindVercelBlob, internal/gocdn/blob.go).
+const gocdnBlobProvider = gocdn.KindVercelBlob
+
+// gocdnBlobTokenEnv is the variable Vercel sets when a Blob store is connected to a project. It is
+// used while no token is saved on the settings screen (and never written to the database).
+const gocdnBlobTokenEnv = "BLOB_READ_WRITE_TOKEN"
+
+// gocdnBlobAPI and gocdnBlobContent point the Vercel Blob client at a fake in tests ("" = Vercel).
+var gocdnBlobAPI, gocdnBlobContent = "", ""
+
+func gocdnIsBlob(st gocdnSettings) bool { return st.Provider == gocdnBlobProvider }
+
+// gocdnBlobToken is the Vercel Blob read-write token: the saved one, else BLOB_READ_WRITE_TOKEN.
+// A saved secret that is no Blob token (an S3 key left over when PURSAE_CDN_SETTINGS switched the
+// provider) does not hide the variable.
+func (s *Server) gocdnBlobToken(st gocdnSettings) string {
+	if t := s.gocdnReveal(st.SecretKey); gocdn.BlobStoreID(t) != "" {
+		return t
+	}
+	return strings.TrimSpace(os.Getenv(gocdnBlobTokenEnv))
+}
+
+// gocdnResolveBlob fills the store id (the "bucket") of a Vercel Blob connection from its token,
+// so items and remembered connections name the store they live in.
+func (s *Server) gocdnResolveBlob(st gocdnSettings) gocdnSettings {
+	if gocdnIsBlob(st) {
+		if id := gocdn.BlobStoreID(s.gocdnBlobToken(st)); id != "" {
+			st.Bucket = id
+		}
+	}
+	return st
 }
 
 func gocdnProviderByKey(k string) *gocdnProvider {
@@ -287,7 +323,7 @@ func (s *Server) gocdnLoad() gocdnSettings {
 		raw, _ := json.Marshal(env)
 		_ = json.Unmarshal(raw, &st)
 	}
-	return s.gocdnTrackConn(gocdnSanitize(st))
+	return s.gocdnTrackConn(s.gocdnResolveBlob(gocdnSanitize(st)))
 }
 
 func gocdnSanitize(st gocdnSettings) gocdnSettings {
@@ -304,6 +340,16 @@ func gocdnSanitize(st gocdnSettings) gocdnSettings {
 		st.Prefix += "/"
 	}
 	st.CDNDomain = strings.TrimRight(strings.TrimSpace(st.CDNDomain), "/")
+	if gocdnIsBlob(st) {
+		// The API address is fixed (the token never goes anywhere else) and the S3-only options
+		// have no Vercel Blob equivalent. A private store has no presigned URLs.
+		st.Endpoint, st.Region, st.AccessKey, st.PathStyle = "", "", "", false
+		st.SSE, st.SSEType, st.SSEKMSKey, st.SSECKey, st.StorageClass = false, "", "", "", ""
+		st.Bucket = strings.ToLower(strings.TrimSpace(st.Bucket))
+		if st.LocalDelivery == "signed" {
+			st.LocalDelivery = "proxy"
+		}
+	}
 	st.AssetsURL = strings.TrimRight(strings.TrimSpace(st.AssetsURL), "/")
 	st.ImgCDNURL = strings.TrimRight(strings.TrimSpace(st.ImgCDNURL), "/")
 	if st.ImgCacheMaxMB < 0 {
@@ -397,7 +443,7 @@ func gocdnLocked() map[string]bool {
 // gocdnSave stores the settings (the caller keeps sealed secrets sealed) and purges the page cache:
 // media and asset URLs on every page may change.
 func (s *Server) gocdnSave(ctx context.Context, st gocdnSettings) error {
-	st = gocdnSanitize(st)
+	st = s.gocdnResolveBlob(gocdnSanitize(st))
 	// A new endpoint is checked; an unchanged one (or one PURSAE_CDN_SETTINGS defines) is left to
 	// the dial-time check, so other tabs still save on a site whose stored endpoint is refused.
 	if ep := strings.TrimSpace(st.Endpoint); ep != "" && !gocdnLocked()["endpoint"] {
@@ -512,6 +558,12 @@ func gocdnRandomKey() string {
 
 // gocdnEndpoint is the S3 API endpoint: the one entered, or the provider's for the region.
 func gocdnEndpoint(st gocdnSettings) string {
+	if gocdnIsBlob(st) {
+		if gocdnBlobAPI != "" {
+			return gocdnBlobAPI
+		}
+		return gocdn.BlobAPIBase
+	}
 	if st.Endpoint != "" {
 		return strings.TrimRight(st.Endpoint, "/")
 	}
@@ -534,6 +586,18 @@ func gocdnRegion(st gocdnSettings) string {
 
 // gocdnClient is the S3 client for the settings.
 func (s *Server) gocdnClient(st gocdnSettings) (*gocdn.Client, error) {
+	if gocdnIsBlob(st) {
+		token := s.gocdnBlobToken(st)
+		// The bucket is the store (gocdnResolveBlob reads it from the token); an item of an older
+		// store keeps its own, which this token then cannot reach unless it was remembered.
+		store := st.Bucket
+		if store == "" {
+			store = gocdn.BlobStoreID(token)
+		}
+		c := &gocdn.Client{Kind: gocdn.KindVercelBlob, Endpoint: gocdnEndpoint(st), Bucket: store, SecretKey: token,
+			BlobPublic: st.PublicRead, BlobContentBase: gocdnBlobContent, HTTP: gocdnStorageHTTP}
+		return c, c.Validate()
+	}
 	httpClient := gocdnStorageHTTP
 	if ep := gocdnEnvEndpoint(); ep != "" && ep == gocdnEndpoint(st) {
 		httpClient = gocdnEnvStorageHTTP
@@ -562,6 +626,18 @@ func (s *Server) gocdnConfigured(st gocdnSettings) bool {
 // gocdnPublicBase is the URL objects are delivered from: the delivery (CDN) domain, else the
 // bucket's public URL. Keys are appended after a slash.
 func gocdnPublicBase(st gocdnSettings) string {
+	if gocdnIsBlob(st) {
+		// A private store answers only with the token: its files are proxied through the site.
+		switch {
+		case !st.PublicRead || st.Bucket == "":
+			return ""
+		case st.CDNDomain != "":
+		case gocdnBlobContent != "":
+			return gocdnBlobContent
+		default:
+			return gocdn.BlobPublicBase(st.Bucket, true)
+		}
+	}
 	if st.CDNDomain != "" {
 		if !strings.Contains(st.CDNDomain, "://") {
 			return "https://" + st.CDNDomain

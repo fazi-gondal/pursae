@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,8 @@ type gocdnAdminData struct {
 	Locked      map[string]bool
 	EnvName     string
 	Providers   []gocdnProvider
+	Blob        bool // the provider is Vercel Blob: its own fields on the Storage screen
+	BlobEnv     bool // BLOB_READ_WRITE_TOKEN is set
 	Provider    *gocdnProvider
 	SecretSaved bool
 	TokenSaved  bool
@@ -121,7 +124,8 @@ func (s *Server) gocdnRender(c *gin.Context, page, msg, errMsg string, details [
 		Purgers: gocdnPurgers, PurgeReady: s.gocdnPurgeReady(st), AVIF: gocdn.AVIFAvailable(),
 		Configured: s.gocdnConfigured(st), Endpoint: gocdnEndpoint(st), PublicBase: gocdnPublicBase(st),
 		Msg: msg, Err: errMsg, Details: details, CacheOn: s.settings.Bool("wpgo_cache_enabled"), Home: s.links(c).HomeURL("/"),
-		JobKinds: gocdnJobKinds, WebP: gocdn.WebPAvailable()}
+		JobKinds: gocdnJobKinds, WebP: gocdn.WebPAvailable(),
+		Blob: gocdnIsBlob(st), BlobEnv: strings.TrimSpace(os.Getenv(gocdnBlobTokenEnv)) != ""}
 	if d.Msg == "" {
 		d.Msg = c.Query("gocdn-msg")
 	}
@@ -253,6 +257,18 @@ func (s *Server) gocdnAdminPost(c *gin.Context, page string) {
 			setStr("bucket", &st.Bucket)
 			setStr("access-key-id", &st.AccessKey)
 			setSecret("secret-access-key", &st.SecretKey)
+			// Another provider's secret is no use: an S3 secret key is not a Vercel Blob token, and
+			// a saved one would hide BLOB_READ_WRITE_TOKEN.
+			if st.Provider != prev.Provider && (st.Provider == gocdnBlobProvider || prev.Provider == gocdnBlobProvider) &&
+				str("secret-access-key") == "" && !locked["secret-access-key"] {
+				st.SecretKey = ""
+			}
+			if st.Provider == gocdnBlobProvider && !locked["secret-access-key"] {
+				if v := str("secret-access-key"); v != "" && gocdn.BlobStoreID(v) == "" {
+					fail("The Vercel Blob token looks like vercel_blob_rw_<store id>_…: copy BLOB_READ_WRITE_TOKEN from the store's settings.")
+					return
+				}
+			}
 			setBool("use-path-style", &st.PathStyle)
 			setStr("object-prefix", &st.Prefix)
 			setBool("public-read", &st.PublicRead)
@@ -655,6 +671,8 @@ func (s *Server) gocdnTest(c *gin.Context, st gocdnSettings) (bool, []string) {
 				out = append(out, fmt.Sprintf("Public delivery URL: %s answered %d. Make the bucket (or the objects) public, set a delivery domain, or deliver removed files with presigned URLs or the proxy.", gocdnPublicBase(st), resp.StatusCode))
 			}
 		}
+	} else if gocdnIsBlob(st) {
+		out = append(out, "Public delivery URL: none (private store). Files are proxied through the site.")
 	} else {
 		out = append(out, "Public delivery URL: none. Enter a delivery domain (R2: the r2.dev URL or a custom domain).")
 	}
@@ -665,7 +683,11 @@ func (s *Server) gocdnTest(c *gin.Context, st gocdnSettings) (bool, []string) {
 		out = append(out, "Delete (DELETE): OK")
 	}
 	if _, err := cl.List(ctx, st.Prefix, "/", "", 1); err != nil {
-		out = append(out, "List (ListObjectsV2): "+gocdnExplain(err)+" — the Remote Storage browser needs s3:ListBucket.")
+		if gocdnIsBlob(st) {
+			out = append(out, "List: "+gocdnExplain(err))
+		} else {
+			out = append(out, "List (ListObjectsV2): "+gocdnExplain(err)+" — the Remote Storage browser needs s3:ListBucket.")
+		}
 	} else {
 		out = append(out, "List (ListObjectsV2): OK")
 	}
@@ -689,6 +711,14 @@ func gocdnExplain(err error) string {
 			return se.Error() + " — the region does not match the bucket's region."
 		case "RequestTimeTooSkewed":
 			return se.Error() + " — the server's clock is wrong."
+		case "forbidden":
+			return se.Error() + " — the Vercel Blob token is wrong or has no access to this store, or the store's access (public / private) does not match the \"Public store\" setting."
+		case "store_not_found":
+			return se.Error() + " — the Vercel Blob store of this token does not exist (was it deleted?)."
+		case "store_suspended":
+			return se.Error() + " — the Vercel Blob store is suspended; check the Vercel account."
+		case "rate_limited":
+			return se.Error() + " — Vercel Blob's operation limit for the plan was reached; try again in a minute."
 		}
 		return se.Error()
 	}
