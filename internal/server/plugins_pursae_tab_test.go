@@ -51,7 +51,9 @@ func TestPursaePluginsMoveBetweenAddAndInstalled(t *testing.T) {
 	if !card(body, maintSlug) || card(body, "classic-editor") {
 		t.Error("the Pursae tab should list the inactive built-ins only")
 	}
-	if strings.Contains(body, "Built in") || strings.Contains(body, "Native") {
+	// The screen itself, not the admin menu (Pursae Modern groups the menu under "Native plugins").
+	screen := body[strings.Index(body, `id="wpbody-content"`)+1:]
+	if strings.Contains(screen, "Built in") || strings.Contains(screen, "Native") {
 		t.Error("the Pursae tab still calls them built-in / native")
 	}
 	if _, b, _ := get(t, c, base+"/wp-admin/plugin-install?tab=native"); !card(b, maintSlug) {
