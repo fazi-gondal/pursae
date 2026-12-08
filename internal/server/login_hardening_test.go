@@ -79,8 +79,15 @@ func TestLoginCaptchaAndResetThrottle(t *testing.T) {
 			t.Fatalf("request %d: redirect %q", i, loc)
 		}
 	}
-	// Stored in the database (auth.AllowResetRequest): the limit survives a restart.
-	_ = srv.store.Pool.QueryRow(ctx, `SELECT count(*) FROM login_attempts WHERE login = $1`, auth.ResetBucket+strings.ToLower(u.Login)).Scan(&allowed)
+	// Stored in the database (auth.AllowResetRequest): the limit survives a restart. The requests run in
+	// the background (lost-password answers at once), so a refused one may still be in its row for a moment.
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		_ = srv.store.Pool.QueryRow(ctx, `SELECT count(*) FROM login_attempts WHERE login = $1`, auth.ResetBucket+strings.ToLower(u.Login)).Scan(&allowed)
+		if allowed == resetRequestMax || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if allowed != resetRequestMax {
 		t.Errorf("reset requests recorded for the account: %d, want %d", allowed, resetRequestMax)
 	}
