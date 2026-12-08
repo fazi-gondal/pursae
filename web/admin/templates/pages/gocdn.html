@@ -36,15 +36,23 @@
 
 {{if eq .Page ""}}
 {{if .MoveFiles}}<div class="notice notice-warning inline"><p><span translate="no">{{.MoveFiles}}</span> offloaded file(s) are still in another bucket or under another path (<span translate="no">{{range $i, $b := .MoveFrom}}{{if $i}}, {{end}}{{$b}}{{end}}</span>). They keep working from there; <a href="/wp-admin/gocdn?page=offload#gc-move">move them to the current bucket</a> on the Media Offload screen.</p></div>{{end}}
-<p class="gc-sub">Connect an S3-compatible bucket. New uploads and their sizes are copied there; the Media Offload screen copies the rest of the library and decides where URLs point.
+<p class="gc-sub">Connect an S3-compatible bucket or a Vercel Blob store. New uploads and their sizes are copied there; the Media Offload screen copies the rest of the library and decides where URLs point.
 Status: {{if .Configured}}<span class="gc-badge ok">Configured</span>{{else}}<span class="gc-badge warn">Not configured</span>{{end}}</p>
 <form method="post" action="/wp-admin/gocdn" autocomplete="off">
 <input type="hidden" name="_wpnonce" value="{{.Nonce}}">
 <table class="form-table" role="presentation">
 <tr><th scope="row"><label for="gc-provider">Provider</label></th><td>
 	<select id="gc-provider" name="provider"{{if .Lock "provider"}} disabled{{end}}>{{range .Providers}}<option value="{{.Key}}"{{if eq .Key $.Data.S.Provider}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{if .Lock "provider"}}<span class="gc-locked">set in {{.EnvName}}</span>{{end}}
-	{{with .Provider}}<p class="description">{{.Help}}</p>{{end}}</td></tr>
-<tr><th scope="row"><label for="gc-endpoint">Endpoint</label></th><td>
+	{{with .Provider}}<p class="description">{{.Help}}</p>{{end}}
+	<p class="description">Changing the provider: save to see its fields.</p></td></tr>
+{{if .Blob}}<tr><th scope="row"><label for="gc-secret">Read-write token</label></th><td><div class="gc-secret">
+	{{if .Lock "secret-access-key"}}<span class="gc-badge ok">set in {{.EnvName}}</span>{{else}}
+	<input type="password" id="gc-secret" name="secret-access-key" class="regular-text code" value="" autocomplete="new-password" placeholder="{{if .SecretSaved}}•••••••• saved — type to replace{{else if .BlobEnv}}from BLOB_READ_WRITE_TOKEN{{end}}">
+	{{if .SecretSaved}}<span class="gc-badge ok">Saved</span> <label><input type="checkbox" name="secret-access-key-clear" value="1"> Clear</label>{{else if .BlobEnv}}<span class="gc-badge ok">set in BLOB_READ_WRITE_TOKEN</span>{{end}}{{end}}</div>
+	<p class="description">The store's <code>BLOB_READ_WRITE_TOKEN</code> (Vercel › Storage › your Blob store). Leave empty to use the environment variable of that name, which Vercel sets when the store is connected to the project. A token typed here is stored encrypted with the server secret and never shown again.</p></td></tr>
+<tr><th scope="row">Store</th><td>{{if .S.Bucket}}<code translate="no">{{.S.Bucket}}</code>{{else}}<span class="gc-badge warn">No token yet</span>{{end}}
+	<p class="description">Read from the token.</p></td></tr>
+{{else}}<tr><th scope="row"><label for="gc-endpoint">Endpoint</label></th><td>
 	<input type="url" id="gc-endpoint" name="endpoint" class="regular-text code" value="{{.S.Endpoint}}" placeholder="{{with .Provider}}{{.Endpoint}}{{end}}" translate="no"{{if .Lock "endpoint"}} disabled{{end}}>
 	<p class="description">{{if .Endpoint}}Leave empty to use the provider's endpoint for the region (now <code translate="no">{{.Endpoint}}</code>). Cloudflare R2: <code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code>; MinIO: e.g. <code>http://127.0.0.1:9000</code>.{{else}}Leave empty to use the provider's endpoint for the region. Cloudflare R2: <code>https://&lt;ACCOUNT_ID&gt;.r2.cloudflarestorage.com</code>; MinIO: e.g. <code>http://127.0.0.1:9000</code>.{{end}}</p></td></tr>
 <tr><th scope="row"><label for="gc-region">Region</label></th><td>
@@ -57,18 +65,20 @@ Status: {{if .Configured}}<span class="gc-badge ok">Configured</span>{{else}}<sp
 	<input type="password" id="gc-secret" name="secret-access-key" class="regular-text code" value="" autocomplete="new-password" placeholder="{{if .SecretSaved}}•••••••• saved — type to replace{{end}}">
 	{{if .SecretSaved}}<span class="gc-badge ok">Saved</span> <label><input type="checkbox" name="secret-access-key-clear" value="1"> Clear</label>{{end}}{{end}}</div>
 	<p class="description">Stored encrypted with the server secret and never shown again.</p></td></tr>
-<tr><th scope="row">Addressing</th><td><label><input type="checkbox" name="use-path-style" value="1"{{if .S.PathStyle}} checked{{end}}{{if .Lock "use-path-style"}} disabled{{end}}> Path-style requests (<code>endpoint/bucket/key</code> instead of <code>bucket.endpoint/key</code>; MinIO and most self-hosted servers)</label></td></tr>
+<tr><th scope="row">Addressing</th><td><label><input type="checkbox" name="use-path-style" value="1"{{if .S.PathStyle}} checked{{end}}{{if .Lock "use-path-style"}} disabled{{end}}> Path-style requests (<code>endpoint/bucket/key</code> instead of <code>bucket.endpoint/key</code>; MinIO and most self-hosted servers)</label></td></tr>{{end}}
 <tr><th scope="row"><label for="gc-prefix">Path in bucket</label></th><td><input type="text" id="gc-prefix" name="object-prefix" class="regular-text code" value="{{.S.Prefix}}" translate="no"{{if .Lock "object-prefix"}} disabled{{end}}>
 	<p class="description">Prefix of every key; <code>2026/10/photo.jpg</code> is stored as <code translate="no">{{.S.Prefix}}2026/10/photo.jpg</code>.</p></td></tr>
-<tr><th scope="row">Object ACL</th><td><label><input type="checkbox" name="public-read" value="1"{{if .S.PublicRead}} checked{{end}}{{if .Lock "public-read"}} disabled{{end}}> Upload objects as <code>public-read</code></label>
-	<p class="description">Turn off for buckets with ACLs disabled (S3 "Bucket owner enforced", R2, B2): make the bucket public with a policy instead, or deliver through presigned URLs.</p></td></tr>
+{{if .Blob}}<tr><th scope="row">Store access</th><td><label><input type="checkbox" name="public-read" value="1"{{if .S.PublicRead}} checked{{end}}{{if .Lock "public-read"}} disabled{{end}}> Public store</label>
+	<p class="description">Set it as the store was created: a store's access cannot change. Files of a public store are read from <code translate="no">https://&lt;store&gt;.public.blob.vercel-storage.com</code>. A private store needs the token for every read, so its files are proxied through the site and media URLs are not rewritten.</p></td></tr>
+{{else}}<tr><th scope="row">Object ACL</th><td><label><input type="checkbox" name="public-read" value="1"{{if .S.PublicRead}} checked{{end}}{{if .Lock "public-read"}} disabled{{end}}> Upload objects as <code>public-read</code></label>
+	<p class="description">Turn off for buckets with ACLs disabled (S3 "Bucket owner enforced", R2, B2): make the bucket public with a policy instead, or deliver through presigned URLs.</p></td></tr>{{end}}
 <tr><th scope="row"><label for="gc-domain">Delivery domain</label></th><td><input type="text" id="gc-domain" name="delivery-domain" class="regular-text code" value="{{.S.CDNDomain}}" placeholder="https://media.example.com" translate="no"{{if .Lock "delivery-domain"}} disabled{{end}}>
 	<p class="description">Custom domain or CDN (CloudFront, Cloudflare, Bunny, r2.dev…) mapped to the bucket root. Media URLs become <code translate="no">{{if .PublicBase}}{{.PublicBase}}{{else}}https://…{{end}}/{{.S.Prefix}}2026/10/photo.jpg</code>.</p></td></tr>
 <tr><th scope="row">Files removed from the server</th><td><fieldset>
 	<label><input type="radio" name="local-delivery" value="redirect"{{if eq .S.LocalDelivery "redirect"}} checked{{end}}{{if .Lock "local-delivery"}} disabled{{end}}> Redirect <code>/wp-content/uploads/…</code> to the delivery URL</label><br>
-	<label><input type="radio" name="local-delivery" value="signed"{{if eq .S.LocalDelivery "signed"}} checked{{end}}{{if .Lock "local-delivery"}} disabled{{end}}> Redirect to a presigned URL valid for one hour (private buckets)</label><br>
+	{{if not .Blob}}<label><input type="radio" name="local-delivery" value="signed"{{if eq .S.LocalDelivery "signed"}} checked{{end}}{{if .Lock "local-delivery"}} disabled{{end}}> Redirect to a presigned URL valid for one hour (private buckets)</label><br>{{end}}
 	<label><input type="radio" name="local-delivery" value="proxy"{{if eq .S.LocalDelivery "proxy"}} checked{{end}}{{if .Lock "local-delivery"}} disabled{{end}}> Proxy the file through the site</label></fieldset></td></tr>
-<tr><th scope="row">Encryption</th><td><fieldset{{if or (.Lock "sse-type") (.Lock "server-side-encryption")}} disabled{{end}}>
+{{if not .Blob}}<tr><th scope="row">Encryption</th><td><fieldset{{if or (.Lock "sse-type") (.Lock "server-side-encryption")}} disabled{{end}}>
 	<label><input type="radio" name="sse-type" value=""{{if eq .S.SSEType ""}} checked{{end}}> The bucket's default</label><br>
 	<label><input type="radio" name="sse-type" value="s3"{{if eq .S.SSEType "s3"}} checked{{end}}> SSE-S3: the storage encrypts objects at rest (<code>x-amz-server-side-encryption: AES256</code>)</label><br>
 	<label><input type="radio" name="sse-type" value="kms"{{if eq .S.SSEType "kms"}} checked{{end}}> SSE-KMS: encrypt with an AWS KMS key (<code>aws:kms</code>)</label><br>
@@ -84,14 +94,14 @@ Status: {{if .Configured}}<span class="gc-badge ok">Configured</span>{{else}}<sp
 <tr><th scope="row"><label for="gc-class">Storage class</label></th><td><input type="text" id="gc-class" name="storage-class" class="regular-text code" value="{{.S.StorageClass}}" list="gc-classes" placeholder="bucket default" translate="no"{{if .Lock "storage-class"}} disabled{{end}}>
 	<datalist id="gc-classes"><option value="STANDARD"><option value="STANDARD_IA"><option value="INTELLIGENT_TIERING"><option value="ONEZONE_IA"><option value="GLACIER_IR"><option value="REDUCED_REDUNDANCY"></datalist>
 	<p class="description">For new objects (<code>x-amz-storage-class</code>). Empty uses the bucket's default; not every provider supports every class.</p></td></tr>
-<tr><th scope="row">Object versioning</th><td><label><input type="checkbox" name="object-versioning" value="1"{{if .S.ObjectVersioning}} checked{{end}}{{if .Lock "object-versioning"}} disabled{{end}}> Add a time stamp to the key of every new object</label>
+{{end}}<tr><th scope="row">Object versioning</th><td><label><input type="checkbox" name="object-versioning" value="1"{{if .S.ObjectVersioning}} checked{{end}}{{if .Lock "object-versioning"}} disabled{{end}}> Add a time stamp to the key of every new object</label>
 	<p class="description">A file that is written again under the same name (a replaced file, regenerated sizes) then gets a new URL, so no CDN or browser keeps showing the old one. Objects already in the bucket keep their keys.</p></td></tr>
 <tr><th scope="row"><label for="gc-multi">Multipart upload</label></th><td><input type="number" id="gc-multi" name="multipart-threshold-mb" class="small-text" min="5" max="5120" value="{{.S.MultipartMB}}"{{if .Lock "multipart-threshold-mb"}} disabled{{end}}> MB
 	<p class="description">Files this size or larger are uploaded in parts (each part retried on its own; an upload that fails is aborted).</p></td></tr>
 </table>
 <p class="submit"><button type="submit" name="do" value="save" class="button button-primary">Save Changes</button> <button type="submit" name="do" value="save-test" class="button">Save and Test Connection</button></p>
 </form>
-<p class="description">Settings can also come from the environment: <code>{{.EnvName}}='{"provider":"r2","endpoint":"https://…","bucket":"media","access-key-id":"…","secret-access-key":"…"}'</code>. Keys set there override and lock the fields above.</p>
+<p class="description">Settings can also come from the environment: <code>{{.EnvName}}='{"provider":"r2","endpoint":"https://…","bucket":"media","access-key-id":"…","secret-access-key":"…"}'</code>. Keys set there override and lock the fields above. Vercel Blob: <code>{{.EnvName}}='{"active":true,"provider":"vercel-blob","public-read":true,"remove-local-file":true}'</code> with <code>BLOB_READ_WRITE_TOKEN</code> set.</p>
 {{end}}
 
 {{if eq .Page "offload"}}

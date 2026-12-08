@@ -9,7 +9,9 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"mime"
 	"mime/quotedprintable"
 	"net"
@@ -232,6 +234,31 @@ func (m *Mailer) bodyPart(msg Message, id []byte, qp func(string) string) ([]byt
 // emlMaxAge is how long a fallback .eml file is kept.
 const emlMaxAge = 14 * 24 * time.Hour
 
+// writeEML stores one fallback message under a name from its time. Two messages in the same clock
+// tick (Windows' clock is coarse) must not overwrite each other: the file is created exclusively and a
+// taken name gets a counter.
+func writeEML(dir string, at time.Time, raw []byte) error {
+	stamp := at.Format("20060102-150405.000000000")
+	for n := 0; ; n++ {
+		name := stamp + ".eml"
+		if n > 0 {
+			name = fmt.Sprintf("%s-%d.eml", stamp, n)
+		}
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if errors.Is(err, fs.ErrExist) && n < 1000 {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(raw); err != nil {
+			f.Close()
+			return err
+		}
+		return f.Close()
+	}
+}
+
 // sweepEML removes the .eml files in dir last written before cutoff.
 func sweepEML(dir string, cutoff time.Time) {
 	entries, err := os.ReadDir(dir)
@@ -267,8 +294,7 @@ func (m *Mailer) Send(ctx context.Context, msg Message) error {
 			return err
 		}
 		sweepEML(m.Dir, time.Now().Add(-emlMaxAge))
-		name := time.Now().Format("20060102-150405.000000000") + ".eml"
-		return os.WriteFile(filepath.Join(m.Dir, name), raw, 0o600)
+		return writeEML(m.Dir, time.Now(), raw)
 	}
 	from := m.from(msg)
 	if a, err := mail.ParseAddress(from); err == nil {

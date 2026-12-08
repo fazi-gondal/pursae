@@ -10,7 +10,52 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-08
+
+### Added
+
+- **Pursae CDN: Vercel Blob storage (Beta)** ([#296](https://github.com/pursae/pursae/issues/296)). Media
+  can be offloaded to Vercel Blob natively, without an S3-compatible gateway: put, ranged get, head,
+  delete, list, copy and multipart upload go to the Vercel Blob REST API. The read-write token is entered
+  on the settings screen (sealed like the other secrets) or taken from Vercel's `BLOB_READ_WRITE_TOKEN`,
+  which is never written to the database. Public stores serve media from the store's own host; private
+  stores are served through the site. Blob has no server-side encryption, storage classes or presigned
+  URLs (signed delivery falls back to proxy). Not yet tested against a real Vercel Blob store.
+
+### Changed
+
+- **Inactive built-in plugins move to Add Plugin › Pursae.** Installed Plugins lists a built-in plugin only
+  while it is active; the others are offered as "By Pursae" cards with Activate on a new Pursae tab, the
+  default tab while it has any. Plugins › Add Plugin and the button next to the Plugins heading show
+  "Add Plugin (N)". Pursae CDN stays listed while its uploads fallback still serves removed files. REST,
+  MCP `list_plugins` and the CLI still list every built-in; the old `tab=native` link leads to the new tab.
+
+### Fixed
+
+- **The Site Editor stays for block themes while the Web Builder is on**
+  ([#317](https://github.com/pursae/pursae/issues/317)). Appearance › Editor, the screen, Customize, the
+  toolbar's Edit Site link and the dashboard card no longer disappear when Pursae Web Builder is active; a
+  classic theme with the builder on still goes to the Theme Builder.
+- **Fallback mail files no longer overwrite each other.** On a site without SMTP, two messages saved
+  in the same clock tick (Windows' clock is coarse) got the same `.eml` name and the second replaced the
+  first. The file is now created exclusively, and a taken name gets a counter.
+
 ## [0.7.5] - 2026-12-08
+
+### Security
+
+- **Fixes from an external backend review** ([#313](https://github.com/pursae/pursae/pull/313)). Every
+  finding was re-checked against the code first. Highlights: restricted and private content (Memberships,
+  forum, ACF fields, synced patterns, og:image, translations) no longer leaks through excerpts, Query Loop,
+  REST or SEO output; commerce refunds are serialised across instances and the payment callback claims the
+  attempt first; the Headless engine fails closed on bad trusted proxies and gets the main middleware chain;
+  maintenance-mode and firewall bypasses are closed; the setup token moved from the URL to a cookie; theme
+  and plugin assets are stricter (SVG sandbox CSP, theme.json smuggling refused); background goroutines
+  recover and are awaited on shutdown. New migration `0120_missing_indexes` (PostgreSQL and SQLite).
+- **A made-up credential no longer lifts the visitor body limit (H-12)**
+  ([#315](https://github.com/pursae/pursae/pull/315)). A `Bearer` or `Basic` header keeps the 32 MB visitor
+  bound until it authenticates; a valid API token, user token or application password still sends a larger
+  body. The Cloudflare deployment pins its Litestream image by digest.
 
 ### Added
 
@@ -38,6 +83,11 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ### Fixed
 
+- **WordPress imports show `&` and quotes as text** ([#309](https://github.com/pursae/pursae/issues/309)).
+  Post titles, term names, comment and user names, the site title and tagline came in with their HTML
+  entities and were escaped again, so pages showed `History &amp; Religion`. The WXR importer and WP to
+  Pursae now decode these plain-text fields; content and excerpts stay HTML. Sites imported earlier keep
+  the stored entities.
 - **An open GraphQL WebSocket re-checks a preview token before every operation.** A preview token
   (`Authorization: Bearer hgp_…`, `X-Preview-Token` or `?previewToken=`) reads its document's draft
   through the same connection, but once the token expires or the preview secret is regenerated the
