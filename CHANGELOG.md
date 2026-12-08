@@ -10,6 +10,36 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-08
+
+### Added
+
+- **Pursae CDN: Vercel Blob storage (Beta)** ([#296](https://github.com/pursae/pursae/issues/296)). Media
+  can be offloaded to Vercel Blob natively, without an S3-compatible gateway: put, ranged get, head,
+  delete, list, copy and multipart upload go to the Vercel Blob REST API. The read-write token is entered
+  on the settings screen (sealed like the other secrets) or taken from Vercel's `BLOB_READ_WRITE_TOKEN`,
+  which is never written to the database. Public stores serve media from the store's own host; private
+  stores are served through the site. Blob has no server-side encryption, storage classes or presigned
+  URLs (signed delivery falls back to proxy). Not yet tested against a real Vercel Blob store.
+
+### Changed
+
+- **Inactive built-in plugins move to Add Plugin › Pursae.** Installed Plugins lists a built-in plugin only
+  while it is active; the others are offered as "By Pursae" cards with Activate on a new Pursae tab, the
+  default tab while it has any. Plugins › Add Plugin and the button next to the Plugins heading show
+  "Add Plugin (N)". Pursae CDN stays listed while its uploads fallback still serves removed files. REST,
+  MCP `list_plugins` and the CLI still list every built-in; the old `tab=native` link leads to the new tab.
+
+### Fixed
+
+- **The Site Editor stays for block themes while the Web Builder is on**
+  ([#317](https://github.com/pursae/pursae/issues/317)). Appearance › Editor, the screen, Customize, the
+  toolbar's Edit Site link and the dashboard card no longer disappear when Pursae Web Builder is active; a
+  classic theme with the builder on still goes to the Theme Builder.
+- **Fallback mail files no longer overwrite each other.** On a site without SMTP, two messages saved
+  in the same clock tick (Windows' clock is coarse) got the same `.eml` name and the second replaced the
+  first. The file is now created exclusively, and a taken name gets a counter.
+
 ## [0.7.5] - 2026-12-08
 
 ### Security
@@ -63,9 +93,6 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
   through the same connection, but once the token expires or the preview secret is regenerated the
   socket used to keep reading the draft for up to 30 minutes while the REST API already answered 401.
   The connection now closes with 4403 and the operation is neither run nor answered.
-- **Fallback mail files no longer overwrite each other.** On a site without SMTP, two messages saved
-  in the same clock tick (Windows' clock is coarse) got the same `.eml` name and the second replaced the
-  first. The file is now created exclusively, and a taken name gets a counter.
 - **A deleted user's active webhooks are disabled with the account.** Deleting a user now sets the
   `status` of the active `goo_webhooks` rows it owns to `disabled` in the same transaction, so
   Settings › Advanced › Webhooks shows the deletion at once instead of keeping the rows `active` until

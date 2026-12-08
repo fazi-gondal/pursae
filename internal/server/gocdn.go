@@ -202,7 +202,7 @@ const gocdnBlobProvider = gocdn.KindVercelBlob
 
 // gocdnBlobTokenEnv is the variable Vercel sets when a Blob store is connected to a project. It is
 // used while no token is saved on the settings screen (and never written to the database).
-const gocdnBlobTokenEnv = "BLOB_READ_WRITE_TOKEN"
+const gocdnBlobTokenEnv = "BLOB_READ_WRITE_TOKEN" //nolint:gosec // G101: the name of an environment variable, not a credential
 
 // gocdnBlobAPI and gocdnBlobContent point the Vercel Blob client at a fake in tests ("" = Vercel).
 var gocdnBlobAPI, gocdnBlobContent = "", ""
