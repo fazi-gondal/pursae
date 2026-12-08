@@ -12,6 +12,21 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ## [0.7.5] - 2026-12-08
 
+### Security
+
+- **Fixes from an external backend review** ([#313](https://github.com/pursae/pursae/pull/313)). Every
+  finding was re-checked against the code first. Highlights: restricted and private content (Memberships,
+  forum, ACF fields, synced patterns, og:image, translations) no longer leaks through excerpts, Query Loop,
+  REST or SEO output; commerce refunds are serialised across instances and the payment callback claims the
+  attempt first; the Headless engine fails closed on bad trusted proxies and gets the main middleware chain;
+  maintenance-mode and firewall bypasses are closed; the setup token moved from the URL to a cookie; theme
+  and plugin assets are stricter (SVG sandbox CSP, theme.json smuggling refused); background goroutines
+  recover and are awaited on shutdown. New migration `0120_missing_indexes` (PostgreSQL and SQLite).
+- **A made-up credential no longer lifts the visitor body limit (H-12)**
+  ([#315](https://github.com/pursae/pursae/pull/315)). A `Bearer` or `Basic` header keeps the 32 MB visitor
+  bound until it authenticates; a valid API token, user token or application password still sends a larger
+  body. The Cloudflare deployment pins its Litestream image by digest.
+
 ### Added
 
 - **Pursae Modern admin theme (preview).** A new admin design, chosen per user under Users › Profile ›
