@@ -53,6 +53,11 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ### Fixed
 
+- **WordPress imports show `&` and quotes as text** ([#309](https://github.com/pursae/pursae/issues/309)).
+  Post titles, term names, comment and user names, the site title and tagline came in with their HTML
+  entities and were escaped again, so pages showed `History &amp; Religion`. The WXR importer and WP to
+  Pursae now decode these plain-text fields; content and excerpts stay HTML. Sites imported earlier keep
+  the stored entities.
 - **An open GraphQL WebSocket re-checks a preview token before every operation.** A preview token
   (`Authorization: Bearer hgp_…`, `X-Preview-Token` or `?previewToken=`) reads its document's draft
   through the same connection, but once the token expires or the preview secret is regenerated the
