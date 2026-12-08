@@ -43,6 +43,9 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
   through the same connection, but once the token expires or the preview secret is regenerated the
   socket used to keep reading the draft for up to 30 minutes while the REST API already answered 401.
   The connection now closes with 4403 and the operation is neither run nor answered.
+- **Fallback mail files no longer overwrite each other.** On a site without SMTP, two messages saved
+  in the same clock tick (Windows' clock is coarse) got the same `.eml` name and the second replaced the
+  first. The file is now created exclusively, and a taken name gets a counter.
 - **A deleted user's active webhooks are disabled with the account.** Deleting a user now sets the
   `status` of the active `goo_webhooks` rows it owns to `disabled` in the same transaction, so
   Settings › Advanced › Webhooks shows the deletion at once instead of keeping the rows `active` until

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -323,5 +324,28 @@ func TestFallbackEMLPrivateAndSwept(t *testing.T) {
 		if unixModes && info.Mode().Perm() != 0o600 {
 			t.Fatalf("%s mode %v", e.Name(), info.Mode())
 		}
+	}
+}
+
+// Two fallback messages written in the same clock tick (Windows' clock is coarse) keep both files.
+func TestWriteEMLSameTick(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 3; i++ {
+		if err := writeEML(dir, at, []byte(fmt.Sprintf("message %d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 3 {
+		t.Fatalf("want 3 files, got %d", len(entries))
+	}
+	seen := map[string]bool{}
+	for _, e := range entries {
+		b, _ := os.ReadFile(filepath.Join(dir, e.Name()))
+		seen[string(b)] = true
+	}
+	if len(seen) != 3 {
+		t.Fatalf("a message was overwritten: %v", seen)
 	}
 }
