@@ -1003,46 +1003,142 @@
 {{end}}{{template "admin-footer" .}}{{end}}
 
 {{define "admin/ai-access"}}{{template "admin-header" .}}{{with .Data}}
-<div class="wrap">
-<h1 class="wp-heading-inline">AI Access</h1>
+<div class="wrap cai">
+<div class="cai-head">
+<span class="cai-head__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="12" rx="3.5"/><path d="M12 7V4.3"/><path d="M2 11.5v4M22 11.5v4"/><path d="M9.5 16h5"/></g><circle cx="12" cy="3.5" r="1" fill="currentColor"/><circle cx="9" cy="12.5" r="1.4" fill="currentColor"/><circle cx="15" cy="12.5" r="1.4" fill="currentColor"/></svg></span>
+<div><h1 class="wp-heading-inline">Connect AI</h1>
+<p class="cai-head__lede">Let Claude, ChatGPT, Cursor or Gemini run this site for you. You ask in plain words; they build pages, write posts, set up the store, fix SEO and keep the site tidy.</p></div>
+</div>
 <hr class="wp-header-end" />
 {{template "notices" $}}
-<p>AI tools such as Claude, ChatGPT or Cursor reach this site through its MCP server. Every tool call runs as the signed-in user, with that user&#8217;s capabilities and the scopes granted to the connection.</p>
 
-<h2>Connect Claude in one step</h2>
-<p>An AI agent connected here can build and run the whole site for you: pages in Pursae Web Builder (published at once and still editable by drag and drop), menus, an online store, a forum, contact forms, SEO and settings. It asks before turning plugins on.</p>
-{{with .Connect}}<div class="notice notice-success inline ai-connect-result" role="alert" style="padding-bottom:8px">
+<ol class="cai-steps">
+<li><span class="cai-steps__n">1</span><div><strong>Pick your AI app</strong><span>Claude, ChatGPT, Cursor, Gemini, VS Code…</span></div></li>
+<li><span class="cai-steps__n">2</span><div><strong>Copy one line</strong><span>Paste it where the app tells you. Done once.</span></div></li>
+<li><span class="cai-steps__n">3</span><div><strong>Ask in plain words</strong><span>“Build me a home page for my bakery.”</span></div></li>
+</ol>
+
+<section class="cai-quick" id="cai-quick" aria-labelledby="cai-quick-title">
+<div class="cai-quick__main">
+<span class="cai-quick__badge">Easiest · works with any AI</span>
+<h2 id="cai-quick-title">Make a key, paste one message into your AI chat</h2>
+<p>Whichever AI you use, click the button, copy the message it gives you and paste it into the chat. Your AI then knows how to reach this site and can start working.</p>
+{{with .Quick}}
+<p class="cai-once"><strong>Ready. Copy this message and paste it into your AI chat.</strong> It is shown only now.</p>
+<div class="cai-line"><textarea class="code" readonly rows="5" data-select-on-focus>{{.Line}}</textarea>
+<div class="cai-line__actions"><button type="button" class="button button-primary cai-copy" data-copy-prev>Copy</button></div></div>
+<p class="cai-where"><span class="cai-where__n">Then</span> Ask it something, for example: <em>“Show me an overview of my site.”</em></p>
+<p class="cai-manage">The key is named &#8220;{{.Name}}&#8221;. Revoke it any time under <a href="/wp-admin/profile#application-passwords-section">Profile &rsaquo; Application Passwords</a>.</p>
+{{else}}
+<form method="post" action="/wp-admin/ai-access#cai-quick" class="cai-make"><input type="hidden" name="_wpnonce" value="{{.Nonce}}" /><input type="hidden" name="do" value="connect" /><input type="hidden" name="client" value="other" />
+<button type="submit" class="button button-primary button-hero">Create my AI key</button>
+<span class="description">A key with your permissions, shown once. Or pick your app below for its own one-line setup.</span>
+</form>
+{{end}}
+</div>
+<ul class="cai-quick__logos" aria-hidden="true">{{range .Clients}}{{if and (ne .Key "other") (ne .Key "claude-code")}}<li class="cai-logo cai-logo--{{.Key}}">{{.Logo}}</li>{{end}}{{end}}</ul>
+</section>
+
+<section class="cai-tray" aria-labelledby="cai-apps-title">
+<header class="cai-tray__head">
+<span class="cai-tray__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5c.5 4.6 2.9 7 7.5 7.5-4.6.5-7 2.9-7.5 7.5-.5-4.6-2.9-7-7.5-7.5 4.6-.5 7-2.9 7.5-7.5Zm6.5 11c.2 2 1.2 3 3 3.2-1.8.2-2.8 1.2-3 3.3-.2-2.1-1.2-3.1-3-3.3 1.8-.2 2.8-1.2 3-3.2Z"/></svg></span>
+<div><h2 id="cai-apps-title">Your AI apps</h2>
+<p>Open an app to connect it. Every app works as <strong>{{.Login}}</strong>, with your permissions.{{if .ConnectedCount}} <span class="cai-count">{{.ConnectedCount}} connected</span>{{end}}</p></div>
+</header>
+<div class="cai-list">
+{{range .Clients}}<details class="cai-app{{if .Connected}} is-connected{{end}}" id="cai-{{.Key}}"{{if .Open}} open{{end}}>
+<summary>
+<span class="cai-logo cai-logo--{{.Key}}">{{.Logo}}</span>
+<span class="cai-app__text"><strong>{{.Name}}</strong><span>{{.Desc}}</span></span>
+{{if .Connected}}<span class="cai-status">Connected</span>{{end}}
+<span class="button cai-app__btn"><span class="cai-app__btn-open">{{if .Connected}}Manage{{else}}Connect{{end}}</span><span class="cai-app__btn-close">Close</span></span>
+</summary>
+<div class="cai-app__body">
+{{if .Result}}{{with .Result}}
+<p class="cai-once"><strong>Ready. Copy this {{if $.Data.ConnectOther}}line{{else}}{{if .Multiline}}block{{else}}line{{end}}{{end}}</strong>, it is shown only now.</p>
+<div class="cai-line"><textarea class="code" readonly rows="{{if .Multiline}}8{{else}}3{{end}}" data-select-on-focus>{{.Line}}</textarea>
+<div class="cai-line__actions"><button type="button" class="button button-primary cai-copy" data-copy-prev>Copy</button>{{if .Link}}<a class="button" href="{{.Link}}">{{.LinkLabel}}</a>{{end}}</div></div>
+{{end}}
+<p class="cai-where"><span class="cai-where__n">Next</span> {{if .OAuth}}Paste it into a new {{.Name}} chat and send it.{{else}}{{.Where}}{{end}}</p>
+<p class="cai-where"><span class="cai-where__n">Then</span> Ask it something, for example: <em>“Show me an overview of my site.”</em></p>
+<details class="cai-more"><summary>Show the password and other ways to use it</summary>
+<p class="description">Application Password &#8220;{{.Result.Name}}&#8221;. Revoke it any time under <a href="/wp-admin/profile#application-passwords-section">Profile &rsaquo; Application Passwords</a>.</p>
+<textarea class="large-text code" rows="3" readonly data-select-on-focus>{{.Result.Chat}}</textarea>
+<input type="text" class="large-text code" readonly value="{{.Result.Env}}" data-select-on-focus />
+</details>
+{{else if .OAuth}}
+<ol class="cai-how">
+<li><span>Copy this site’s address:</span>
+<div class="cai-line cai-line--one"><input type="text" class="code" readonly value="{{$.Data.Endpoint}}" aria-label="MCP endpoint" data-select-on-focus /><button type="button" class="button button-primary cai-copy" data-copy-prev>Copy</button></div></li>
+<li><span>{{.Where}}</span></li>
+<li><span>This site asks you to approve the connection. Choose what it may do and click Approve.</span></li>
+</ol>
+<form method="post" action="/wp-admin/ai-access#cai-{{.Key}}" class="cai-make cai-make--alt"><input type="hidden" name="_wpnonce" value="{{$.Data.Nonce}}" /><input type="hidden" name="do" value="connect" /><input type="hidden" name="client" value="{{.Key}}" />
+<span class="description">No connectors in your plan?</span> <button type="submit" class="button">Make a key and a message for the chat</button>
+</form>
+{{else}}
+<form method="post" action="/wp-admin/ai-access#cai-{{.Key}}" class="cai-make"><input type="hidden" name="_wpnonce" value="{{$.Data.Nonce}}" /><input type="hidden" name="do" value="connect" /><input type="hidden" name="client" value="{{.Key}}" />
+<button type="submit" class="button button-primary">Create my {{.Name}} line</button>
+<span class="description">Makes a key named after the app with your permissions and the line to paste. {{.Where}}</span>
+</form>
+{{end}}
+{{if and .Connected (not .Result)}}<p class="cai-manage">{{if .OAuth}}It is connected. Remove it under <a href="#cai-grants">Connected applications</a>.{{else}}It has a key. Keys are listed under <a href="/wp-admin/profile#application-passwords-section">Profile &rsaquo; Application Passwords</a>, where you can revoke them.{{end}}</p>{{end}}
+</div>
+</details>
+{{end}}</div>
+<footer class="cai-tray__foot"><span>MCP address</span><code>{{.Endpoint}}</code><button type="button" class="button-link cai-copy" data-copy="{{.Endpoint}}">Copy</button></footer>
+</section>
+
+<div class="cai-grid">
+<section class="cai-card">
+<h2>What you can ask</h2>
+<p class="cai-card__lede">Write the way you would to a person. Copy one to try it:</p>
+<ul class="cai-prompts">{{range .Prompts}}<li><span>{{.}}</span><button type="button" class="button-link cai-copy" data-copy="{{.}}">Copy</button></li>{{end}}</ul>
+<div class="cai-chips" aria-label="What it can work on">{{range .Abilities}}<span>{{.}}</span>{{end}}</div>
+</section>
+<section class="cai-card">
+<h2>Safe by design</h2>
+<ul class="cai-safe">
+<li><strong>Works as you.</strong> It can do only what your account can do.</li>
+<li><strong>Asks first.</strong> It checks with you before turning plugins on or off.</li>
+<li><strong>Everything is logged.</strong> Every change shows under Activity below.</li>
+<li><strong>Revoke any time.</strong> Remove a key or a connection and it stops at once.</li>
+</ul>
+<h3>Site builder skill</h3>
+<p class="cai-card__lede">Playbooks for company sites, stores and forums. Unzip into <code>~/.claude/skills/</code> or upload it as a skill in Claude.</p>
+<p><a class="button" href="{{.SkillURL}}">Download {{.SkillName}}.zip</a></p>
+</section>
+</div>
+
+<details class="cai-dev"{{if .ConnectOther}} open{{end}}>
+<summary>For developers</summary>
+{{if .ConnectOther}}{{with .Connect}}<div class="notice notice-success inline ai-connect-result" role="alert">
 <p><strong>Application Password &#8220;{{.Name}}&#8221; created.</strong> It is shown only now: copy what you need before leaving this page. Revoke it any time under <a href="/wp-admin/profile#application-passwords-section">Profile &rsaquo; Application Passwords</a>.</p>
 <p><label for="ai-cc"><strong>Claude Code</strong> &#8212; run once in a terminal; the pursae tools load in new sessions:</label></p>
-<textarea id="ai-cc" class="large-text code" rows="3" readonly onclick="this.select()">{{.ClaudeCode}}</textarea>
-<p><label for="ai-chat"><strong>Or paste into the chat</strong> &#8212; with the <em>pursae-site-builder</em> skill installed, Claude connects from these lines (it also works in a session that is already running):</label></p>
-<textarea id="ai-chat" class="large-text code" rows="3" readonly onclick="this.select()">{{.Chat}}</textarea>
+<textarea id="ai-cc" class="large-text code" rows="3" readonly data-select-on-focus>{{.ClaudeCode}}</textarea>
+<p><label for="ai-chat"><strong>Or paste into the chat</strong> &#8212; with the <em>pursae-site-builder</em> skill installed, Claude connects from these lines:</label></p>
+<textarea id="ai-chat" class="large-text code" rows="3" readonly data-select-on-focus>{{.Chat}}</textarea>
 <p><label for="ai-env"><strong>Scripts and the skill&#8217;s harness</strong> (<code>scripts/pursae_mcp.py</code>):</label></p>
-<input id="ai-env" type="text" class="large-text code" readonly value="{{.Env}}" onclick="this.select()" />
-</div>{{end}}
+<input id="ai-env" type="text" class="large-text code" readonly value="{{.Env}}" data-select-on-focus />
+</div>{{end}}{{end}}
 <form method="post" action="/wp-admin/ai-access"><input type="hidden" name="_wpnonce" value="{{.Nonce}}" /><input type="hidden" name="do" value="connect" />
 <table class="form-table" role="presentation"><tbody>
 <tr><th scope="row"><label for="ai-app-name">Connection name</label></th><td><input type="text" id="ai-app-name" name="app_name" class="regular-text" value="Claude" />
-<p class="description">Creates an Application Password for <strong>{{.Login}}</strong> with all of your permissions and shows the ready-made <code>claude mcp add</code> command. For narrower access, create a password with scopes on your <a href="/wp-admin/profile#application-passwords-section">profile</a>.</p>
-<p><input type="submit" class="button button-primary" value="Create password and command" /></p></td></tr>
-<tr><th scope="row">Site builder skill</th><td><p><a class="button" href="{{.SkillURL}}">Download {{.SkillName}}.zip</a></p>
-<p class="description">Playbooks for company sites, stores and forums, the section cheat sheet and a small harness that calls this MCP server without a client. Unzip into <code>~/.claude/skills/</code> (Claude Code) or upload it as a skill in Claude. MCP clients also find it as <code>pursae-skill://</code> resources and as the <code>build_site</code> prompt.</p></td></tr>
-<tr><th scope="row">With OAuth instead</th><td><input type="text" class="large-text code" readonly value="{{.ConnectOAuth}}" onclick="this.select()" />
-<p class="description">No password to copy: run it, then <code>/mcp</code> in Claude Code and choose Authenticate; approve the consent screen with the scopes you want.</p></td></tr>
-</tbody></table>
-</form>
-
-<h2>Connect an AI tool</h2>
-<table class="form-table" role="presentation"><tbody>
-<tr><th scope="row">MCP endpoint</th><td><input type="text" class="large-text code" readonly value="{{.Endpoint}}" data-select-on-focus /><p class="description">Streamable HTTP. Clients that support remote servers sign in with OAuth on their own: add the endpoint and approve the consent screen.</p></td></tr>
+<p class="description">Creates a full-access Application Password for <strong>{{.Login}}</strong> with the <code>claude mcp add</code> command. For narrower access, create a password with scopes on your <a href="/wp-admin/profile#application-passwords-section">profile</a>.</p>
+<p><input type="submit" class="button" value="Create password and command" /></p></td></tr>
+<tr><th scope="row">With OAuth instead</th><td><input type="text" class="large-text code" readonly value="{{.ConnectOAuth}}" data-select-on-focus />
+<p class="description">No password to copy: run it, then <code>/mcp</code> in Claude Code and choose Authenticate.</p></td></tr>
+<tr><th scope="row">MCP endpoint</th><td><input type="text" class="large-text code" readonly value="{{.Endpoint}}" data-select-on-focus /><p class="description">Streamable HTTP. Clients that support remote servers sign in with OAuth on their own.</p></td></tr>
 <tr><th scope="row">Remote server config</th><td><textarea class="large-text code" rows="8" readonly data-select-on-focus>{{.RemoteConfig}}</textarea></td></tr>
 <tr><th scope="row">Local bridge</th><td><p>For clients that only start local (stdio) servers, sign in once on this computer, then use the bridge:</p>
 <p><input type="text" class="large-text code" readonly value="wpgo mcp login --url {{.SiteURL}}" data-select-on-focus /></p>
-<textarea class="large-text code" rows="8" readonly data-select-on-focus>{{.BridgeConfig}}</textarea>
-<p class="description">Or create an <a href="/wp-admin/profile#application-passwords-section">Application Password</a> with only the scopes the tool needs and pass <code>--user</code> and <code>--password</code>.</p></td></tr>
+<textarea class="large-text code" rows="8" readonly data-select-on-focus>{{.BridgeConfig}}</textarea></td></tr>
+<tr><th scope="row">Resources</th><td><p class="description">MCP clients also find the skill as <code>pursae-skill://</code> resources and as the <code>build_site</code> prompt.</p></td></tr>
 </tbody></table>
+</form>
+</details>
 
-<h2>Connected applications</h2>
+<h2 id="cai-grants">Connected applications</h2>
 <form method="post" action="/wp-admin/ai-access"><input type="hidden" name="_wpnonce" value="{{.Nonce}}" /><input type="hidden" name="do" value="revoke" />
 <table class="wp-list-table widefat fixed striped table-view-list">
 <thead><tr><th scope="col" class="manage-column column-primary">Application</th><th scope="col">User</th><th scope="col">Authorized</th><th scope="col">Last used</th><th scope="col">Scopes</th><th scope="col">Actions</th></tr></thead>
@@ -1070,4 +1166,5 @@
 <tbody>{{range .Activity}}<tr><td class="column-primary"><strong>{{.Tool}}</strong></td><td>{{.At}}</td><td>{{.User}}</td><td>{{.Client}}</td><td><code>{{.Method}} {{.Route}}</code></td><td>{{if ge .Status 400}}<span style="color:#d63638">{{.Status}}</span>{{else}}{{.Status}}{{end}}</td><td>{{.Duration}} ms</td><td>{{.IP}}</td></tr>
 {{else}}<tr class="no-items"><td class="colspanchange" colspan="8">No activity recorded.</td></tr>{{end}}</tbody></table>
 </div>
+<script>document.addEventListener("click",function(e){var b=e.target.closest(".cai-copy");if(!b)return;var t=b.getAttribute("data-copy");if(t===null){var f=b.closest(".cai-line").querySelector("textarea,input");t=f.value;f.select()}navigator.clipboard.writeText(t).then(function(){var o=b.textContent;b.textContent="Copied";b.classList.add("is-copied");setTimeout(function(){b.textContent=o;b.classList.remove("is-copied")},1600)})});</script>
 {{end}}{{template "admin-footer" .}}{{end}}
