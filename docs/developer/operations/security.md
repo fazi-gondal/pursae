@@ -181,7 +181,7 @@ DB-IP, Google Fonts, payment and mail APIs) are https and are named below.
 | Plugin | Connections | Off |
 |--------|-------------|-----|
 | Pursae SMTP | the mailer you choose: SMTP, or the API of SendGrid, Mailgun, Postmark, SparkPost, Amazon SES, Brevo, SMTP.com, SendLayer, Resend, SMTP2GO, Gmail or Microsoft (OAuth); failure alerts to Slack, Discord, Teams, a webhook or Twilio; SES bounce notifications (SNS) | the mailer and alert settings |
-| Pursae CDN | the S3-compatible bucket (offload, Backup Manager's bucket copy) and the purge APIs of CloudFront, Bunny, KeyCDN or Fastly | the CDN settings (`PURSAE_CDN_SETTINGS`) |
+| Pursae CDN | the S3-compatible bucket or the Vercel Blob API and store (offload, Backup Manager's bucket copy) and the purge APIs of CloudFront, Bunny, KeyCDN or Fastly | the CDN settings (`PURSAE_CDN_SETTINGS`) |
 | Pursae Cache | `PURGE` requests to the reverse proxy you configured (Varnish, nginx; private addresses allowed, link-local refused). Preloading runs in-process, without network | the proxy purge setting |
 | Pursae SEO | IndexNow (`https://api.indexnow.org`, off by default) with the changed URLs; Google Search Console (OAuth, `googleapis.com`) when connected | the IndexNow module; disconnect Search Console |
 | Pursae Pixel | server-side events to Meta Conversions API, TikTok Events API, Pinterest and GA4 Measurement Protocol, with the customer data each platform takes; with Pursae Cookie's consent gate on, only for the platforms a visitor consented to | the server-side tokens of each platform |

@@ -20,14 +20,22 @@ import (
 	"time"
 )
 
-// Client talks to one bucket of an S3-compatible object storage.
+// Client talks to one bucket of an S3-compatible object storage, or (Kind KindVercelBlob) to a
+// Vercel Blob store through the same methods (blob.go).
 type Client struct {
-	Endpoint  string // https://s3.eu-central-1.amazonaws.com, https://<account>.r2.cloudflarestorage.com, http://127.0.0.1:9000 …
-	Region    string // "auto" for R2
-	Bucket    string
-	AccessKey string
-	SecretKey string
-	PathStyle bool // https://endpoint/bucket/key instead of https://bucket.endpoint/key
+	// Kind is "" for S3, KindVercelBlob for Vercel Blob: then Bucket is the store id, SecretKey the
+	// read-write token and Endpoint the API base ("" = BlobAPIBase).
+	Kind string
+	// BlobPublic: the Vercel Blob store is public (blobs are read without the token).
+	BlobPublic bool
+	// BlobContentBase replaces https://<store>.<access>.blob.vercel-storage.com (tests).
+	BlobContentBase string
+	Endpoint        string // https://s3.eu-central-1.amazonaws.com, https://<account>.r2.cloudflarestorage.com, http://127.0.0.1:9000 …
+	Region          string // "auto" for R2
+	Bucket          string
+	AccessKey       string
+	SecretKey       string
+	PathStyle       bool // https://endpoint/bucket/key instead of https://bucket.endpoint/key
 	// SSECKey is the 256-bit customer key of SSE-C: sent with every request that reads or writes
 	// object data (PUT, multipart, GET, HEAD, the source of a COPY). Objects written with it cannot
 	// be read without it, nor through a public or presigned URL. Never logged.
@@ -132,6 +140,7 @@ func (c *Client) withSSEC(h http.Header) http.Header {
 
 // Error is an S3 error response.
 type Error struct {
+	Service   string // "" = S3
 	Status    int
 	Code      string
 	Message   string
@@ -146,7 +155,11 @@ func (e *Error) Error() string {
 	if e.Message != "" {
 		msg += ": " + e.Message
 	}
-	return fmt.Sprintf("S3 %d %s", e.Status, msg)
+	svc := e.Service
+	if svc == "" {
+		svc = "S3"
+	}
+	return fmt.Sprintf("%s %d %s", svc, e.Status, msg)
 }
 
 // ErrNotFound is returned (wrapped in *Error) for a missing object; use IsNotFound.
@@ -175,6 +188,9 @@ func (c *Client) signer() Signer {
 
 // Validate reports a configuration that cannot work.
 func (c *Client) Validate() error {
+	if c.isBlob() {
+		return c.blobValidate()
+	}
 	switch {
 	case c.Bucket == "":
 		return errors.New("no bucket name")
@@ -294,6 +310,9 @@ func (c *Client) Put(ctx context.Context, key string, body []byte, o PutOptions)
 	if body == nil {
 		body = []byte{}
 	}
+	if c.isBlob() {
+		return c.blobPut(ctx, key, body, o)
+	}
 	resp, err := c.do(ctx, http.MethodPut, key, nil, body, c.withSSEC(o.headers()))
 	if err != nil {
 		return err
@@ -304,6 +323,13 @@ func (c *Client) Put(ctx context.Context, key string, body []byte, o PutOptions)
 
 // Get downloads an object; the caller closes the body.
 func (c *Client) Get(ctx context.Context, key string) (io.ReadCloser, Object, error) {
+	if c.isBlob() {
+		resp, err := c.blobGet(ctx, key, nil)
+		if err != nil {
+			return nil, Object{}, err
+		}
+		return resp.Body, objectFromHeaders(key, resp.Header, resp.ContentLength), nil
+	}
 	resp, err := c.do(ctx, http.MethodGet, key, nil, nil, c.withSSEC(nil))
 	if err != nil {
 		return nil, Object{}, err
@@ -327,7 +353,13 @@ func (c *Client) GetRanged(ctx context.Context, key, rng string) (*Partial, erro
 	if rng != "" {
 		h.Set("Range", rng)
 	}
-	resp, err := c.do(ctx, http.MethodGet, key, nil, nil, h) //nolint:bodyclose // returned in Partial.Body; the caller closes it
+	var resp *http.Response
+	var err error
+	if c.isBlob() {
+		resp, err = c.blobGet(ctx, key, h) //nolint:bodyclose // returned in Partial.Body; the caller closes it
+	} else {
+		resp, err = c.do(ctx, http.MethodGet, key, nil, nil, h) //nolint:bodyclose // returned in Partial.Body; the caller closes it
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +374,13 @@ func (c *Client) GetRange(ctx context.Context, key string, first, last int64) ([
 	}
 	h := c.withSSEC(http.Header{})
 	h.Set("Range", "bytes="+strconv.FormatInt(first, 10)+"-"+strconv.FormatInt(last, 10))
-	resp, err := c.do(ctx, http.MethodGet, key, nil, nil, h)
+	var resp *http.Response
+	var err error
+	if c.isBlob() {
+		resp, err = c.blobGet(ctx, key, h)
+	} else {
+		resp, err = c.do(ctx, http.MethodGet, key, nil, nil, h)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -389,6 +427,9 @@ func (c *Client) GetRange(ctx context.Context, key string, first, last int64) ([
 
 // Head returns an object's metadata.
 func (c *Client) Head(ctx context.Context, key string) (Object, error) {
+	if c.isBlob() {
+		return c.blobHead(ctx, key)
+	}
 	resp, err := c.do(ctx, http.MethodHead, key, nil, nil, c.withSSEC(nil))
 	if err != nil {
 		return Object{}, err
@@ -399,6 +440,9 @@ func (c *Client) Head(ctx context.Context, key string) (Object, error) {
 
 // Delete removes an object; deleting a missing object is not an error (S3 answers 204 too).
 func (c *Client) Delete(ctx context.Context, key string) error {
+	if c.isBlob() {
+		return c.blobDelete(ctx, key)
+	}
 	resp, err := c.do(ctx, http.MethodDelete, key, nil, nil, nil)
 	if err != nil {
 		if IsNotFound(err) {
@@ -413,6 +457,9 @@ func (c *Client) Delete(ctx context.Context, key string) error {
 // List is ListObjectsV2: one page of keys under prefix. With delimiter "/" the sub-folders come
 // back as Prefixes. token is the NextToken of the previous page.
 func (c *Client) List(ctx context.Context, prefix, delimiter, token string, max int) (*ListResult, error) {
+	if c.isBlob() {
+		return c.blobList(ctx, prefix, delimiter, token, max)
+	}
 	q := url.Values{"list-type": {"2"}, "encoding-type": {"url"}}
 	if prefix != "" {
 		q.Set("prefix", prefix)
@@ -521,6 +568,9 @@ func endListDocument(dec *xml.Decoder) error {
 func (c *Client) PresignGet(key string, expires time.Duration) (string, error) {
 	if err := c.Validate(); err != nil {
 		return "", err
+	}
+	if c.isBlob() {
+		return "", errors.New("Vercel Blob has no presigned URLs")
 	}
 	seconds := expires / time.Second
 	if seconds < 1 || seconds > 7*24*60*60 {
