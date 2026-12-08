@@ -498,7 +498,8 @@ func (s *Server) adminPage(c *gin.Context, screen, title, bodyClass, tmpl string
 	v.Menu = s.adminsecMenu(c, v.Menu, screen)
 	v.Menu = pmMenuGroups(v.Menu)
 	v.Notices = append(v.Notices, trayNotices(s.adminsecNotices(c))...)
-	s.coreUpdateChrome(v, tmpl) // a newer Pursae release: notice, Updates count, footer link
+	s.coreUpdateChrome(v, tmpl)     // a newer Pursae release: notice, Updates count, footer link
+	s.addPluginMenuCount(v.Menu, u) // Plugins › "Add Plugin (N)": built-in plugins that are off (plugins.go)
 	v.HubOff = s.cfg.HubOff && tmpl != "admin/block-editor" && v.User.Can("update_core", nil)
 	if v.HubOff && v.Theme.Modern() { // Pursae Modern lets each user dismiss it for good (admin_themes.go)
 		if done, _ := v.User.Meta[hubOffDismissedMeta].(bool); done {
