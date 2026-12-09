@@ -86,8 +86,8 @@ func (s *Server) profileView(c *gin.Context, target *store.User) profileData {
 	if v, ok := target.Meta["show_admin_bar_front"].(bool); ok {
 		d.ShowToolbar = v
 	}
-	d.UpdateEmailsRow = updateEmailsEligible(target)
-	d.UpdateEmails = updateEmailsOn(target) // off unless the user opted in (hub_contacts.go)
+	d.UpdateEmailsRow = updateEmailsEligible(target) && (s.hubBase() != "" || updateEmailsOn(target)) // off and disconnected: nothing to choose
+	d.UpdateEmails = updateEmailsOn(target)                                                           // off unless the user opted in (hub_contacts.go)
 	d.Locale, _ = target.Meta["locale"].(string)
 	d.Languages, _ = s.languageChoices(d.Locale, true)
 	d.ShowEditorChoice, d.DefaultEditor = s.classicSwitchAllowed(), s.userDefaultEditor(target)
@@ -342,7 +342,7 @@ func (s *Server) saveUser(c *gin.Context, target *store.User) {
 	}
 	target.URL = userURL(c.PostForm("url")) // pre_user_url: esc_url_raw
 	if err := s.store.UpdateUserProfile(c, target); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusInternalServerError, internalError(c, err))
 		return
 	}
 	_ = s.setUserMeta(c, target, "show_admin_bar_front", c.PostForm("admin_bar_front") == "1")
