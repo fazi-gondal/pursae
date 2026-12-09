@@ -1,0 +1,4 @@
+# GitHub's language bar counts only the Go code. Themes, the theme library (pre-rendered pages),
+# admin assets, the Web Builder front end, the WordPress plugin and the docs are left out of it.
+* linguist-detectable=false
+*.go linguist-detectable=true
