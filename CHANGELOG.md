@@ -10,6 +10,22 @@ under a new `## [x.y.z] - YYYY-MM-DD` heading, which `tools/release.sh` publishe
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-11
+
+### Added
+
+- **Deploy with Vercel adds a Vercel Blob store** ([#326](https://github.com/pursae/pursae/issues/326)).
+  The button now creates a public Blob store next to the Neon database. When `BLOB_READ_WRITE_TOKEN` is
+  set, `PURSAE_CDN_SETTINGS` is not, and no Pursae CDN settings are saved, Pursae CDN is on with Vercel
+  Blob, so media go to the store from the first upload with no setup after the deploy. Nothing is locked:
+  the settings stay changeable on Plugins › Pursae CDN, and settings saved earlier are kept.
+
+### Security
+
+- **Go 1.27.5 and golang.org/x/net 0.64.0**: fixes the standard library's reachable vulnerabilities
+  in `net/http`, HTTP/2, `mime/multipart` and `encoding/json` (GO-2026-7037, -7038, -7039, -7049,
+  -7051, -7052). Release images are built with the Go 1.27.5 base image.
+
 ## [0.8.0] - 2026-12-09
 
 ### Fixed
